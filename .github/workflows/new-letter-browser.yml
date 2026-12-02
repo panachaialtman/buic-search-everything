@@ -7,6 +7,11 @@ on:
       - 'index.html'
       - 'app.js'
       - 'app-core.js'
+      - 'communication.js'
+      - 'communication.css'
+      - 'communication-v4.js'
+      - 'data-v2.js'
+      - 'tests/communication-browser.mjs'
       - 'hub-reference.js'
       - 'pdf-combine.js'
       - 'pdf-combine.css'
@@ -64,6 +69,8 @@ jobs:
           curl -fsS http://127.0.0.1:8123/ >/dev/null
       - name: Exercise Student DB recovery with real IndexedDB and Web Locks
         run: node tests/student-memory-outbox-browser.mjs
+      - name: Exercise the email message library and copying in Chromium
+        run: node tests/communication-browser.mjs
       - name: Exercise PDF Combine in Chromium
         run: node tests/pdf-combine-browser.mjs
       - name: Exercise ZIP warnings in New Letter

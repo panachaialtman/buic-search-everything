@@ -23,6 +23,28 @@ function apply(rows){
  const docs=rows?.['Document Options'];if(Array.isArray(docs)&&Array.isArray(docs[0])){const c=index(docs),ii=c['Document ID'];for(const r of docs.slice(1))if(clean(r[ii])==='DOC018'){if(c.Active!==undefined&&r[c.Active]!=='NO'){r[c.Active]='NO';changed=true;}if(c['Context / When Used']!==undefined){const v='Application-location information is entered in the Embassy / Consulate case field, not selected as a supporting document.';if(r[c['Context / When Used']]!==v){r[c['Context / When Used']]=v;changed=true;}}}}
  return changed;
 }
+const emailTable = window.REFERENCE_SNAPSHOT['Email Library'];
+const rawColumns = index(emailTable);
+const rawStarter = emailTable.find(row => row[rawColumns['Topic ID']] === 'EML001')?.slice();
 apply(window.REFERENCE_SNAPSHOT);
-try{const saved=JSON.parse(localStorage.getItem(DATA_KEY)||'null');if(saved&&localStorage.getItem(MIGRATION_KEY)!=='1'){if(apply(saved))localStorage.setItem(DATA_KEY,JSON.stringify(saved));localStorage.setItem(MIGRATION_KEY,'1');}else if(!saved)localStorage.setItem(MIGRATION_KEY,'1');}catch(_ ){}
+try {
+ const saved = JSON.parse(localStorage.getItem(DATA_KEY) || 'null');
+ if (saved && localStorage.getItem(MIGRATION_KEY) !== '1') {
+  const table = saved['Email Library'] || [];
+  const columns = index(table);
+  const starter = table.find(row => row[columns['Topic ID']] === 'EML001');
+  const edits = new Map();
+  if (starter && rawStarter) {
+   for (const field of ['Topic', 'Email Subject', 'Email Template', 'Context', 'Active']) {
+    const i = columns[field];
+    if (i !== undefined && starter[i] !== rawStarter[rawColumns[field]]) edits.set(i, starter[i]);
+   }
+  }
+  if (apply(saved)) {
+   for (const [i, value] of edits) starter[i] = value;
+   localStorage.setItem(DATA_KEY, JSON.stringify(saved));
+  }
+  localStorage.setItem(MIGRATION_KEY, '1');
+ } else if (!saved) localStorage.setItem(MIGRATION_KEY, '1');
+} catch {}
 })();

@@ -49,7 +49,7 @@
     buttons.forEach(b => { b.disabled = true; b.dataset.oldText = b.textContent; b.textContent = 'Preparing…'; });
     try {
       const XLSX = await ensureSheetJS();
-      const source = currentRows();
+      const source = window.BUICCommunication.exportRows(currentRows());
       const book = XLSX.utils.book_new();
       for (const [name, table] of Object.entries(source)) {
         if (!Array.isArray(table) || !table.length || !Array.isArray(table[0])) continue;

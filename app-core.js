@@ -60,16 +60,14 @@
   let lastGroups = {};
   let destinationHandle = null;
   let activeWorkspace = 'reference';
-  let commChannel = 'email';
-  let selectedCommId = '';
-  let selectedCommCategory = '';
+  const communication = window.BUICCommunication;
   let browseMode = false;
   let commDraftDirty = false;
   let commSubjectDirty = false;
   let lastValidationReport = {errors:[],warnings:[],label:'Bundled V4.6.12 workbook loaded.'};
   let suggestionItems = [];
   let suggestionIndex = -1;
-  let commFieldValues = {};
+  let commFieldValues = Object.create(null);
   let commSelectedDocs = new Set();
   let signatures = [];
   let signatureDefaults = { email:'', chat:'none' };
@@ -757,6 +755,7 @@
       toast('Reading Excel…');await ensureXlsx();const buf=await file.arrayBuffer();const wb=XLSX.read(buf,{type:'array',cellDates:false});
       const missing=TARGET_SHEETS.filter(name=>!wb.Sheets[name]);if(missing.length)throw new Error(`Missing required sheet${missing.length>1?'s':''}: ${missing.join(', ')}`);
       const rows={};for(const name of TARGET_SHEETS)rows[name]=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:true});
+      if(wb.Sheets['Communication Topics'])rows['Communication Topics']=XLSX.utils.sheet_to_json(wb.Sheets['Communication Topics'],{header:1,defval:'',raw:true});
       const report=validateRows(rows);lastValidationReport=report;renderValidationSummary();
       if(report.errors.length)throw new Error(report.errors.slice(0,4).join(' | '));
       if(report.warnings.length&&!confirm(`Workbook passed validation with ${report.warnings.length} warning${report.warnings.length===1?'':'s'}. Load it anyway?`))return;
@@ -789,7 +788,6 @@
     const pane=$(`#workspace${activeWorkspace.charAt(0).toUpperCase()+activeWorkspace.slice(1)}`);if(pane)pane.classList.add('active');
     document.body.classList.toggle('workspace-reference',activeWorkspace==='reference');
     if(activeWorkspace!=='reference')document.body.classList.remove('is-searching');else if(clean($('#searchInput').value))document.body.classList.add('is-searching');
-    if(activeWorkspace==='communication')renderCommTopicList();
     if(activeWorkspace==='documents')updateDocumentCaseSummary();
     if(activeWorkspace==='data'){updateWorkspaceDataCounts();renderImportHistory();renderValidationSummary();}
     renderFloatingWindows();
@@ -815,15 +813,14 @@
     saveSignatureLibrary();
   }
   function saveSignatureLibrary(){try{localStorage.setItem(SIGNATURES_KEY,JSON.stringify(signatures));localStorage.setItem(SIGNATURE_DEFAULTS_KEY,JSON.stringify(signatureDefaults));}catch{}}
-  function signatureCompatible(sig,channel=commChannel){return sig&&(sig.type==='both'||sig.type===channel);}
-  function signatureById(id){return signatures.find(s=>s.id===id)||null;}
-  function selectedSignatureId(channel=commChannel){const id=signatureDefaults[channel]||'none';const sig=signatureById(id);return id==='none'||signatureCompatible(sig,channel)?id:'none';}
-  function selectedSignatureContent(channel=commChannel){const id=selectedSignatureId(channel);if(id==='none')return'';return clean(signatureById(id)?.content);}
-  function selectedSignatureName(channel=commChannel){const id=selectedSignatureId(channel);if(id==='none')return'No signature';return clean(signatureById(id)?.name)||'No signature';}
+  function signatureCompatible(sig, channel = 'email'){return sig && (sig.type === 'both' || sig.type === channel);}
+  function signatureById(id){return signatures.find(s => s.id === id) || null;}
+  function selectedSignatureId(){
+    return signatureCompatible(signatureById(signatureDefaults.email)) ? signatureDefaults.email : 'none';
+  }
+  function selectedSignatureContent(){return clean(signatureById(selectedSignatureId())?.content);}
   function stripEmbeddedSignature(template){
-    let body=String(template||'');
-    if(commChannel==='email') body=body.replace(/\n*Best regards,\s*\nInternational Center\s*\nBangkok University\s*$/i,'');
-    return body.trimEnd();
+    return String(template || '').replace(/\n*Best regards,\s*\nInternational Center\s*\nBangkok University\s*$/i,'').trimEnd();
   }
   function composeWithSignature(core,signature){const body=String(core||'').trimEnd();const sig=String(signature||'').trim();return sig?(body?`${body}\n\n${sig}`:sig):body;}
   function detachSignature(text,signature){
@@ -832,83 +829,69 @@
     return full;
   }
   function renderSignatureSelect(){
-    const sel=$('#commSignatureSelect');if(!sel)return;
-    const compatible=signatures.filter(s=>signatureCompatible(s,commChannel)).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-    const id=selectedSignatureId();
-    sel.innerHTML=`<option value="none">No signature</option>${compatible.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.type==='both'?' · Email & Chat':''}</option>`).join('')}`;
-    sel.value=compatible.some(s=>s.id===id)?id:'none';
-    const note=$('#signatureMemoryNote');if(note)note.textContent=`Default for ${commChannel==='email'?'Email':'Chat'}: ${selectedSignatureName()}`;
+    const select = $('#commSignatureSelect');
+    const choices = signatures.filter(sig => signatureCompatible(sig)).sort((a, b) => a.name.localeCompare(b.name));
+    select.replaceChildren(new Option('No signature', 'none'), ...choices.map(sig => new Option(sig.name, sig.id)));
+    select.value = selectedSignatureId();
+    updateCopyButtons();
   }
-  function applySignatureSelection(id,{preserveDraft=true}= {}){
-    const oldContent=selectedSignatureContent();
-    let next=id||'none';const sig=signatureById(next);if(next!=='none'&&!signatureCompatible(sig,commChannel))next='none';
-    if(preserveDraft&&$('#commBody')){const core=detachSignature($('#commBody').value,oldContent);signatureDefaults[commChannel]=next;saveSignatureLibrary();$('#commBody').value=composeWithSignature(core,selectedSignatureContent());}
-    else{signatureDefaults[commChannel]=next;saveSignatureLibrary();}
-    renderSignatureSelect();renderSignatureLibrary();
+  function applySignatureSelection(id){
+    const body = $('#commBody');
+    const core = detachSignature(body.value, selectedSignatureContent());
+    signatureDefaults.email = signatureCompatible(signatureById(id)) ? id : 'none';
+    saveSignatureLibrary();
+    body.value = composeWithSignature(core, selectedSignatureContent());
+    renderSignatureSelect();
+    renderSignatureLibrary();
   }
   function openSignatureManager(){renderSignatureLibrary();closeSignatureEditor();$('#signatureModal').classList.add('open');$('#signatureModal').setAttribute('aria-hidden','false');}
   function closeSignatureManager(){$('#signatureModal').classList.remove('open');$('#signatureModal').setAttribute('aria-hidden','true');closeSignatureEditor();}
-  function signatureTypeLabel(type){return type==='both'?'Email & Chat':type==='chat'?'Chat':'Email';}
   function renderSignatureLibrary(){
-    const list=$('#signatureList');if(!list)return;
-    const current=selectedSignatureId();
-    const rows=[`<article class="signature-item signature-none ${current==='none'?'selected':''}"><div class="signature-item-main"><div class="signature-item-title-row"><strong>No signature</strong><span class="signature-type-pill">${commChannel==='email'?'Email':'Chat'}</span></div><p>Do not add a closing signature to the generated message.</p></div><div class="signature-item-actions"><button class="secondary-btn compact" type="button" data-signature-action="select" data-signature-id="none">${current==='none'?'Selected':'Select'}</button></div></article>`];
-    signatures.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(sig=>{const selected=current===sig.id;const compatible=signatureCompatible(sig,commChannel);rows.push(`<article class="signature-item ${selected?'selected':''} ${compatible?'':'not-compatible'}"><div class="signature-item-main"><div class="signature-item-title-row"><strong>${esc(sig.name)}</strong><span class="signature-type-pill">${esc(signatureTypeLabel(sig.type))}</span>${selected?'<span class="signature-current-pill">Current</span>':''}</div><pre>${esc(sig.content||'')}</pre>${!compatible?`<p class="signature-compat-note">Not available for the current ${commChannel==='email'?'Email':'Chat'} channel.</p>`:''}</div><div class="signature-item-actions">${compatible?`<button class="secondary-btn compact" type="button" data-signature-action="select" data-signature-id="${esc(sig.id)}">${selected?'Selected':'Select'}</button>`:''}<button class="ghost-btn compact" type="button" data-signature-action="edit" data-signature-id="${esc(sig.id)}">Edit</button><button class="ghost-btn compact" type="button" data-signature-action="duplicate" data-signature-id="${esc(sig.id)}">Duplicate</button><button class="danger-text-btn" type="button" data-signature-action="delete" data-signature-id="${esc(sig.id)}">Delete</button></div></article>`);});
-    list.innerHTML=rows.join('');
-    const count=$('#signatureCountLabel');if(count)count.textContent=`${signatures.length} saved signature${signatures.length===1?'':'s'} · stored in this browser`;
+    const choices = signatures.filter(sig => signatureCompatible(sig)).sort((a, b) => a.name.localeCompare(b.name));
+    const items = [{id:'none', name:'No signature', content:''}, ...choices];
+    $('#signatureList').innerHTML = items.map(sig => {
+      const chosen = selectedSignatureId() === sig.id;
+      const action = (key, label, style) => `<button type="button" class="${style}" data-signature-action="${key}" data-signature-id="${esc(sig.id)}">${label}</button>`;
+      return `<article class="signature-item ${chosen ? 'selected' : ''}"><div class="signature-item-main"><strong>${esc(sig.name)}</strong><pre>${esc(sig.content)}</pre></div>
+        <div class="signature-item-actions">${action('select', chosen ? 'Selected' : 'Select', 'secondary-btn compact')}
+        ${sig.id === 'none' ? '' : action('edit','Edit','ghost-btn compact') + action('duplicate','Duplicate','ghost-btn compact') + action('delete','Delete','danger-text-btn')}</div></article>`;
+    }).join('');
+    $('#signatureCountLabel').textContent = choices.length + (choices.length === 1 ? ' saved signature' : ' saved signatures');
   }
   function openSignatureEditor(id=''){
-    signatureEditorId=id;const sig=signatureById(id);$('#signatureEditor').classList.remove('hidden');$('#signatureEditorTitle').textContent=sig?'Edit signature':'Add signature';$('#signatureName').value=sig?.name||'';$('#signatureType').value=sig?.type||'email';$('#signatureContent').value=sig?.content||'';setTimeout(()=>$('#signatureName').focus(),20);
+    signatureEditorId=id;
+    const sig=signatureById(id);
+    $('#signatureEditor').classList.remove('hidden');
+    $('#signatureEditorTitle').textContent=sig?'Edit signature':'Add signature';
+    $('#signatureName').value=sig?.name||'';
+    $('#signatureContent').value=sig?.content||'';
+    $('#signatureName').focus();
   }
   function closeSignatureEditor(){signatureEditorId='';if($('#signatureEditor'))$('#signatureEditor').classList.add('hidden');}
   function saveSignatureFromEditor(){
-    const name=clean($('#signatureName').value),content=String($('#signatureContent').value||'').trim(),type=$('#signatureType').value;
+    const name=clean($('#signatureName').value),content=String($('#signatureContent').value||'').trim();
     if(!name){toast('Enter a signature name.');$('#signatureName').focus();return;}if(!content){toast('Enter signature content.');$('#signatureContent').focus();return;}
-    const old=signatureById(signatureEditorId);const oldContent=old?.content||'';const wasCurrent=!!old&&signatureDefaults[commChannel]===old.id;let id=signatureEditorId;
-    if(old){old.name=name;old.content=content;old.type=['email','chat','both'].includes(type)?type:'email';old.updatedAt=Date.now();}
-    else{id=makeSignatureId();signatures.push({id,name,content,type:['email','chat','both'].includes(type)?type:'email',createdAt:Date.now(),updatedAt:Date.now()});}
+    const old=signatureById(signatureEditorId);const oldContent=old?.content||'';const wasCurrent=!!old&&signatureDefaults.email===old.id;let id=signatureEditorId;
+    if(old){old.name=name;old.content=content;old.updatedAt=Date.now();}
+    else{id=makeSignatureId();signatures.push({id,name,content,type:'email',createdAt:Date.now(),updatedAt:Date.now()});}
     ['email','chat'].forEach(channel=>{if(signatureDefaults[channel]===id&&!signatureCompatible(signatureById(id),channel))signatureDefaults[channel]='none';});
     saveSignatureLibrary();
-    if(wasCurrent&&$('#commBody')){const core=detachSignature($('#commBody').value,oldContent);$('#commBody').value=composeWithSignature(core,signatureCompatible(signatureById(id),commChannel)?content:'');}
+    if(wasCurrent&&$('#commBody')){const core=detachSignature($('#commBody').value,oldContent);$('#commBody').value=composeWithSignature(core,signatureCompatible(signatureById(id))?content:'');}
     renderSignatureSelect();renderSignatureLibrary();closeSignatureEditor();toast(old?'Signature updated':'Signature added');
   }
   function duplicateSignature(id){const src=signatureById(id);if(!src)return;const copy={...src,id:makeSignatureId(),name:`${src.name} Copy`,createdAt:Date.now(),updatedAt:Date.now()};signatures.push(copy);saveSignatureLibrary();renderSignatureLibrary();openSignatureEditor(copy.id);}
   function deleteSignature(id){const sig=signatureById(id);if(!sig)return;if(!confirm(`Delete signature “${sig.name}”?`))return;const oldContent=sig.content||'';const wasCurrent=selectedSignatureId()===id;if(wasCurrent&&$('#commBody'))$('#commBody').value=composeWithSignature(detachSignature($('#commBody').value,oldContent),'');signatures=signatures.filter(s=>s.id!==id);['email','chat'].forEach(channel=>{if(signatureDefaults[channel]===id)signatureDefaults[channel]='none';});saveSignatureLibrary();renderSignatureSelect();renderSignatureLibrary();toast('Signature deleted');}
 
-  function commRecords(){const rows=commChannel==='email'?(data?.emailLibrary||[]):(data?.chatLibrary||[]);return rows.filter(r=>yes(r.Active??'YES'));}
-  function commId(r){return clean(commChannel==='email'?r['Topic ID']:r['Chat ID'])||clean(r.Topic);}
-  function commCategory(topic){return clean(topic).split('—')[0].trim()||'Other';}
-  function renderCommTopicList(){
-    if(!data)return;
-    const all=commRecords();
-    const categoryCounts=new Map();all.forEach(r=>{const c=commCategory(r.Topic);categoryCounts.set(c,(categoryCounts.get(c)||0)+1);});
-    if(selectedCommCategory && !categoryCounts.has(selectedCommCategory)){selectedCommCategory='';selectedCommId='';}
-    $('#commCategoryList').innerHTML=[...categoryCounts.entries()].map(([cat,count])=>`<button class="comm-category-item ${cat===selectedCommCategory?'active':''}" type="button" data-comm-category="${esc(cat)}"><span>${esc(cat)}</span><small>${count}</small></button>`).join('');
-    const q=normalize($('#commTopicSearch')?.value||'');
-    const hint=$('#commOptionHint');
-    if(!selectedCommCategory){
-      hint.textContent='Select a topic above first.';
-      $('#commTopicList').innerHTML='<div class="comm-options-empty">Choose a topic in Step 1 to see its options.</div>';
-      return;
-    }
-    hint.textContent=`${selectedCommCategory} · ${categoryCounts.get(selectedCommCategory)||0} option${(categoryCounts.get(selectedCommCategory)||0)===1?'':'s'}`;
-    let records=all.filter(r=>commCategory(r.Topic)===selectedCommCategory).filter(r=>!q||normalize(`${r.Topic} ${r.Context} ${r['Email Subject']||''}`).includes(q));
-    $('#commTopicList').innerHTML=records.map(r=>{const id=commId(r);const raw=clean(r.Topic);const optionTitle=raw.includes('—')?raw.split('—').slice(1).join('—').trim():raw;const sub=commChannel==='email'?(r['Email Subject']||r.Context):r.Context;return `<button class="comm-topic-item ${id===selectedCommId?'active':''}" type="button" data-comm-id="${esc(id)}"><span class="comm-topic-title">${esc(optionTitle)}</span><span class="comm-topic-sub">${esc(sub||'')}</span></button>`;}).join('')||'<div class="comm-options-empty">No matching option in this topic.</div>';
-  }
-
-  function selectCommCategory(category){selectedCommCategory=category;selectedCommId='';commFieldValues={};commSelectedDocs.clear();$('#commTopicSearch').value='';renderCommTopicList();renderCommBuilder();}
-
-  function findCommRecord(){return commRecords().find(r=>commId(r)===selectedCommId)||null;}
   function extractPlaceholders(template){const out=[];const seen=new Set();for(const m of String(template||'').matchAll(/\[([^\]]+)\]/g)){const k=clean(m[1]);if(k&&!seen.has(k)){seen.add(k);out.push(k);}}return out;}
   const casePlaceholderMap={
     'Student Name':'caseStudentName','Student Number':'caseStudentNumber','Student ID':'caseStudentNumber','Passport No':'casePassportNo','Passport Number':'casePassportNo',
     'Country':'caseCountry','Nationality':'caseNationality','Program':'caseMajor','Faculty / Major':'caseMajor','Embassy/Consulate':'caseEmbassy','Embassy / Consulate':'caseEmbassy'
   };
   function isDocumentPlaceholder(name){return /selected document|selected passport page/i.test(name);}
-  function selectedDocumentText(name){const rows=(data.documentOptions||[]).filter(r=>commSelectedDocs.has(clean(r['Document ID'])));const labels=rows.map(r=>clean(r['Website Display Label'])||clean(r['Document Option'])).filter(Boolean);if(!labels.length)return'';if(commChannel==='email'&&/documents/i.test(name)&&labels.length>1)return labels.map(x=>`• ${x}`).join('\n');return labels.join(', ');}
-  function caseValue(name){const id=casePlaceholderMap[name];return id&&$(`#${id}`)?clean($(`#${id}`).value):'';}
+  function selectedDocumentText(name){const rows=(data.documentOptions||[]).filter(r=>commSelectedDocs.has(clean(r['Document ID'])));const labels=rows.map(r=>clean(r['Website Display Label'])||clean(r['Document Option'])).filter(Boolean);if(!labels.length)return'';if(/documents/i.test(name)&&labels.length>1)return labels.map(x=>`• ${x}`).join('\n');return labels.join(', ');}
+  function caseValue(name){const id=Object.hasOwn(casePlaceholderMap,name)?casePlaceholderMap[name]:null;return id&&$(`#${id}`)?clean($(`#${id}`).value):'';}
   function formattedDynamicValue(name){const v=clean(commFieldValues[name]);if(!v)return'';if(/date/i.test(name)&&/^\d{4}-\d{2}-\d{2}$/.test(v)){const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});}return v;}
-  function currentTemplate(){const r=findCommRecord();return r?(commChannel==='email'?clean(r['Email Template']):clean(r['Chat Reply Template'])):'';}
+  function currentTemplate(){return clean(communication.selected()?.['Email Template']);}
   function currentTemplateBody(){return stripEmbeddedSignature(currentTemplate());}
   function applyTemplate(template){let missing=[];const body=String(template||'').replace(/\[([^\]]+)\]/g,(full,raw)=>{const name=clean(raw);let v=caseValue(name);if(!v&&isDocumentPlaceholder(name))v=selectedDocumentText(name);if(!v)v=formattedDynamicValue(name);if(!v){missing.push(name);return full;}return v;});return {text:body,missing:[...new Set(missing)]};}
   function dynamicFieldControl(name){
@@ -927,37 +910,82 @@
     for(const [group,items] of groups){items.forEach(r=>{const id=clean(r['Document ID']);html.push(`<label class="document-option"><input type="checkbox" data-doc-id="${esc(id)}" ${commSelectedDocs.has(id)?'checked':''}/><span><strong>${esc(r['Website Display Label']||r['Document Option'])}</strong><small>${esc(group)}</small></span></label>`);});}
     $('#commDocumentOptions').innerHTML=html.join('');
   }
+  function updateCopyButtons(){
+    $('#copyCommSubject').disabled = !$('#commSubject').value.trim();
+    $('#copyCommSignature').disabled = !selectedSignatureContent();
+    $('#copyCommMessage').disabled = !$('#commBody').value.trim();
+  }
   function setCommDraftState(){
-    const el=$('#commDraftState');if(!el)return;
-    const modified=commDraftDirty||commSubjectDirty;
-    el.textContent=modified?'Modified · auto-update paused':'Generated · auto-updates';
-    el.classList.toggle('modified',modified);
+    const modified = commDraftDirty || commSubjectDirty;
+    $('#commDraftState').textContent = modified ? 'Manually edited' : 'Updates as you fill in details';
+    $('#regenerateCommDraft').hidden = !modified;
+    updateCopyButtons();
+  }
+  function updateDocumentList(){
+    const query = normalize($('#commDocSearch').value);
+    const items = $$('#commDocumentOptions .document-option');
+    let visible = 0;
+    for (const item of items) {
+      item.hidden = !!query && !normalize(item.textContent).includes(query);
+      if (!item.hidden) visible++;
+    }
+    $('#commNoDocuments').classList.toggle('hidden', visible > 0);
+    $('#commDocCount').textContent = commSelectedDocs.size + ' selected';
+    $('#clearCommDocuments').disabled = commSelectedDocs.size === 0;
   }
   function renderCommBuilder(force=false){
-    const r=findCommRecord();$('#commEmpty').classList.toggle('hidden',!!r);$('#commBuilder').classList.toggle('hidden',!r);if(!r)return;
-    $('#commBuilderChannel').textContent=commChannel==='email'?'EMAIL':'CHAT REPLY';$('#commSelectedTopic').textContent=r.Topic||'';$('#commSelectedContext').textContent=r.Context||'';
-    $('#commTemplateStatus').innerHTML=commChannel==='email'?'<span class="status-mini-dot ai"></span> AI draft template — verify':'<span class="status-mini-dot source"></span> Source template';
-    const placeholders=extractPlaceholders(currentTemplateBody());const dynamic=placeholders.filter(x=>!casePlaceholderMap[x]&&!isDocumentPlaceholder(x));$('#commDynamicFields').innerHTML=dynamic.map(dynamicFieldControl).join('');renderCommDocuments(placeholders);
-    $('#commSubjectWrap').classList.toggle('hidden',commChannel!=='email');renderSignatureSelect();renderCommOutput(force);
+    const row = communication.selected();
+    $('#commEmpty').classList.toggle('hidden', !!row);
+    $('#commBuilder').classList.toggle('hidden', !row);
+    $('#commStaffNote').hidden = !clean(row?.Context);
+    $('#commStaffNote p').textContent = clean(row?.Context);
+    if (!row) return;
+    const placeholders = extractPlaceholders([currentTemplateBody(), row['Email Subject']].join('\n'));
+    const used = new Set(placeholders.map(key => casePlaceholderMap[key]));
+    for (const id of new Set(Object.values(casePlaceholderMap))) {
+      const label = $('#' + id).closest('label');
+      const grid = $(used.has(id) ? '#commCaseFields' : '#commExtraFields');
+      if (label.parentNode !== grid) grid.append(label);
+    }
+    $('#commExtraDetails').hidden = !$('#commExtraFields').childElementCount;
+    const dynamic = placeholders.filter(name => !Object.hasOwn(casePlaceholderMap, name) && !isDocumentPlaceholder(name));
+    $('#commDynamicFields').innerHTML = dynamic.map(dynamicFieldControl).join('');
+    renderCommDocuments(placeholders);
+    updateDocumentList();
+    renderSignatureSelect();
+    renderCommOutput(force);
   }
   function renderCommOutput(force=false){
-    const r=findCommRecord();if(!r)return;
-    const result=applyTemplate(currentTemplateBody());
-    const modified=commDraftDirty||commSubjectDirty;
-    if(force||!commDraftDirty)$('#commBody').value=composeWithSignature(result.text,selectedSignatureContent());
-    if(commChannel==='email'&&(force||!commSubjectDirty)){
-      const subjectResult=applyTemplate(clean(r['Email Subject']));
-      $('#commSubject').value=subjectResult.text;
-    }
-    const n=result.missing.length;
-    const missingHtml=n?`${n} field${n===1?'':'s'} still missing: ${result.missing.map(name=>`<button type="button" class="missing-chip" data-missing-field="${esc(name)}">${esc(name)}</button>`).join(' ')}`:'Ready';
-    $('#commMissingStatus').innerHTML=(modified?'Manual draft · ':'')+missingHtml;
-    $('#commMissingStatus').style.color=n?'var(--warning)':'';
+    const row = communication.selected();
+    if (!row) return;
+    const body = applyTemplate(currentTemplateBody());
+    const subject = applyTemplate(clean(row['Email Subject']));
+    if (force || !commDraftDirty) $('#commBody').value = composeWithSignature(body.text, selectedSignatureContent());
+    if (force || !commSubjectDirty) $('#commSubject').value = subject.text;
+    const missing = extractPlaceholders($('#commSubject').value + '\n' + $('#commBody').value);
+    const status = $('#commMissingStatus');
+    status.hidden = !missing.length;
+    status.innerHTML = 'Still needed ' + missing.map(name =>
+      `<button type="button" class="missing-chip" data-missing-field="${esc(name)}">${esc(name)}</button>`).join(' ');
     setCommDraftState();
   }
-  function selectCommTopic(id){selectedCommId=id;commFieldValues={};commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;renderCommTopicList();renderCommBuilder(true);}
-  function setCommChannel(channel){commChannel=channel==='chat'?'chat':'email';selectedCommCategory='';selectedCommId='';commFieldValues={};commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;$$('.comm-channel').forEach(b=>b.classList.toggle('active',b.dataset.channel===commChannel));$('#commTopicSearch').value='';renderCommTopicList();renderCommBuilder(true);}
-  function refreshCommunicationData(){if(!data)return;updateWorkspaceDataCounts();renderCommDatalists();renderCommTopicList();if(selectedCommId&&!findCommRecord())selectedCommId='';renderCommBuilder();updateDocumentCaseSummary();}
+  function changeCommMessage(changed){
+    if (changed) {
+      commFieldValues = Object.create(null);
+      commSelectedDocs.clear();
+      commDraftDirty = commSubjectDirty = false;
+      $('#commDocSearch').value = '';
+      $('#commStaffNote').open = false;
+    }
+    renderCommBuilder(changed);
+  }
+  function refreshCommunicationData(){
+    if (!data) return;
+    updateWorkspaceDataCounts();
+    renderCommDatalists();
+    communication.refresh(sourceRows);
+    updateDocumentCaseSummary();
+  }
   function renderCommDatalists(){
     if(!data||!$('#countryOptions'))return;$('#countryOptions').innerHTML=data.countries.filter(r=>yes(r.Active??'YES')).map(r=>`<option value="${esc(r['Country EN'])}">${esc(r['Country TH']||'')}</option>`).join('');
     $('#majorOptions').innerHTML=data.faculty.filter(r=>yes(r.Active??'YES')).map(r=>{const v=majorENValue(r);return v?`<option value="${esc(v)}">${esc(facultyENValue(r)||'')}</option>`:'';}).join('');
@@ -965,17 +993,18 @@
   }
   function autoNationality(){const q=normalize($('#caseCountry').value);if(!q||!data)return;const hit=data.countries.find(r=>[r['Country EN'],r['Country TH'],r['Full Country Name EN'],r['Full Country Name TH']].some(v=>normalize(v)===q));if(hit)$('#caseNationality').value=clean(hit['Nationality EN']);renderCommOutput();updateDocumentCaseSummary();}
   function updateDocumentCaseSummary(){if(!$('#documentCaseSummary'))return;const values=[['Student',clean($('#caseStudentName')?.value)],['Number',clean($('#caseStudentNumber')?.value)],['Country',clean($('#caseCountry')?.value)],['Program',clean($('#caseMajor')?.value)]].filter(x=>x[1]);$('#documentCaseSummary').textContent=values.length?values.map(x=>`${x[0]}: ${x[1]}`).join('\n'):'No student case entered yet.';}
-  function resetCommDraft(){commFieldValues={};commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;renderCommBuilder(true);toast('Message fields reset. Student case kept.');}
+  function resetCommDraft(){if (!confirm('Reset this draft and its document selections? Student details will be kept.')) return;$('#commDocSearch').value='';commFieldValues=Object.create(null);commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;renderCommBuilder(true);toast('Message fields reset. Student case kept.');}
   function regenerateCommDraft(){commDraftDirty=false;commSubjectDirty=false;renderCommOutput(true);toast('Message regenerated from the current fields.');}
   function clearStudentCase(){
     const ids=['caseStudentNumber','caseStudentName','casePassportNo','caseCountry','caseNationality','caseMajor','caseEmbassy'];
-    const hasData=ids.some(id=>clean($('#'+id)?.value))||Object.values(commFieldValues).some(clean)||commSelectedDocs.size;
+    const hasData=ids.some(id=>clean($('#'+id)?.value))||Object.values(commFieldValues).some(clean)||commSelectedDocs.size||commDraftDirty||commSubjectDirty;
     if(hasData&&!confirm('Start a new student case? This clears the current student information and message fields.'))return;
-    ids.forEach(id=>{const el=$('#'+id);if(el)el.value='';});commFieldValues={};commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;renderCommBuilder(true);updateDocumentCaseSummary();toast('New student case ready.');
+    $('#commDocSearch').value='';
+    ids.forEach(id=>{const el=$('#'+id);if(el)el.value='';});commFieldValues=Object.create(null);commSelectedDocs.clear();commDraftDirty=false;commSubjectDirty=false;renderCommBuilder(true);updateDocumentCaseSummary();toast('New student case ready.');
   }
   function focusMissingField(name){
-    const caseId=casePlaceholderMap[name];let el=caseId?$('#'+caseId):null;
-    if(!el&&isDocumentPlaceholder(name)){el=$('#commDocumentOptions input');}
+    const caseId=Object.hasOwn(casePlaceholderMap,name)?casePlaceholderMap[name]:null;let el=caseId?$('#'+caseId):null;
+    if(!el&&isDocumentPlaceholder(name)){$('#commDocSearch').value='';updateDocumentList();el=$('#commDocumentOptions input');}
     if(!el){el=$$('[data-dynamic-name]').find(x=>x.getAttribute('data-dynamic-name')===name)||null;}
     if(el){el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>el.focus(),180);}
   }
@@ -1112,7 +1141,25 @@
   function openDrawer(){$('#dataDrawer').classList.add('open');$('#dataDrawer').setAttribute('aria-hidden','false');}
   function closeDrawer(){$('#dataDrawer').classList.remove('open');$('#dataDrawer').setAttribute('aria-hidden','true');$('#excelDropZone').classList.remove('dragover');}
   function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2500);}
-  async function copyText(text){const t=String(text||'').replace(/&#10;/g,'\n');try{await navigator.clipboard.writeText(t);toast('Copied');}catch{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('Copied');}}
+  async function copyText(text, feedback) {
+    const content = feedback ? String(text) : String(text || '').replace(/&#10;/g, '\n');
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch {
+      const focused = document.activeElement;
+      const area = document.createElement('textarea');
+      area.value = content;
+      area.style.cssText = 'position:fixed;inset:0 auto auto -9999px';
+      document.body.append(area);
+      area.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch {}
+      area.remove();
+      focused?.focus({preventScroll:true});
+      if (!copied) { toast('Could not copy. Select the text and copy it manually.'); return; }
+    }
+    toast(feedback || 'Copied');
+  }
 
   function setDegreeFilter(level){
     degreeFilter=['all','bachelor','master','doctor'].includes(level)?level:'all';
@@ -1138,7 +1185,7 @@
       toast('Restored the shared Bachelor Degree No IEN template.');
     });
     showNoIenTemplateState();
-    $$('.comm-channel').forEach(b=>b.addEventListener('click',()=>setCommChannel(b.dataset.channel)));
+    communication.init({onChange:changeCommMessage, notify:toast, canSwitch:() => !(commDraftDirty || commSubjectDirty) || confirm('Switch templates and discard the manual changes to this draft?')});
     $('#commSignatureSelect').addEventListener('change',e=>applySignatureSelection(e.target.value));
     $('#manageSignatures').addEventListener('click',openSignatureManager);
     $$('[data-close-signature]').forEach(el=>el.addEventListener('click',closeSignatureManager));
@@ -1146,22 +1193,21 @@
     $('#cancelSignatureEdit').addEventListener('click',closeSignatureEditor);
     $('#saveSignature').addEventListener('click',saveSignatureFromEditor);
     $('#signatureList').addEventListener('click',e=>{const b=e.target.closest('[data-signature-action]');if(!b)return;const action=b.getAttribute('data-signature-action'),id=b.getAttribute('data-signature-id');if(action==='select')applySignatureSelection(id);else if(action==='edit')openSignatureEditor(id);else if(action==='duplicate')duplicateSignature(id);else if(action==='delete')deleteSignature(id);});
-    $('#commTopicSearch').addEventListener('input',renderCommTopicList);
-    $('#commCategoryList').addEventListener('click',e=>{const b=e.target.closest('[data-comm-category]');if(b)selectCommCategory(b.getAttribute('data-comm-category'));});
-    $('#commTopicList').addEventListener('click',e=>{const b=e.target.closest('[data-comm-id]');if(b)selectCommTopic(b.getAttribute('data-comm-id'));});
+    $('#commDocSearch').addEventListener('input',updateDocumentList);
     $('#commDynamicFields').addEventListener('input',e=>{const el=e.target.closest('[data-dynamic-name]');if(!el)return;commFieldValues[el.getAttribute('data-dynamic-name')]=el.value;renderCommOutput();});
     $('#commDynamicFields').addEventListener('change',e=>{const el=e.target.closest('[data-dynamic-name]');if(!el)return;commFieldValues[el.getAttribute('data-dynamic-name')]=el.value;renderCommOutput();});
-    $('#commDocumentOptions').addEventListener('change',e=>{const cb=e.target.closest('[data-doc-id]');if(!cb)return;const id=cb.getAttribute('data-doc-id');cb.checked?commSelectedDocs.add(id):commSelectedDocs.delete(id);renderCommOutput();});
-    $('#clearCommDocuments').addEventListener('click',()=>{commSelectedDocs.clear();renderCommOutput();});
+    $('#commDocumentOptions').addEventListener('change',e=>{const cb=e.target.closest('[data-doc-id]');if(!cb)return;const id=cb.getAttribute('data-doc-id');cb.checked?commSelectedDocs.add(id):commSelectedDocs.delete(id);updateDocumentList();renderCommOutput();});
+    $('#clearCommDocuments').addEventListener('click',()=>{commSelectedDocs.clear();$$('#commDocumentOptions input:checked').forEach(box => box.checked = false);updateDocumentList();renderCommOutput();});
     ['caseStudentNumber','caseStudentName','casePassportNo','caseNationality','caseMajor','caseEmbassy'].forEach(id=>$('#'+id).addEventListener('input',()=>{renderCommOutput();updateDocumentCaseSummary();}));
     $('#caseCountry').addEventListener('input',autoNationality);
     $('#resetCommDraft').addEventListener('click',resetCommDraft);
     $('#regenerateCommDraft').addEventListener('click',regenerateCommDraft);
     $('#clearStudentCase').addEventListener('click',clearStudentCase);
-    $('#commBody').addEventListener('input',()=>{commDraftDirty=true;setCommDraftState();});
-    $('#commSubject').addEventListener('input',()=>{commSubjectDirty=true;setCommDraftState();});
-    $('#copyCommBody').addEventListener('click',()=>copyText($('#commBody').value));
-    $('#copyCommAll').addEventListener('click',()=>copyText(commChannel==='email'?`Subject: ${$('#commSubject').value}\n\n${$('#commBody').value}`:$('#commBody').value));
+    $('#commBody').addEventListener('input',()=>{commDraftDirty=true;renderCommOutput();});
+    $('#commSubject').addEventListener('input',()=>{commSubjectDirty=true;renderCommOutput();});
+    $('#copyCommSubject').onclick = () => copyText($('#commSubject').value, 'Subject copied.');
+    $('#copyCommSignature').onclick = () => copyText(selectedSignatureContent(), 'Signature copied.');
+    $('#copyCommMessage').onclick = () => copyText($('#commBody').value, 'Message copied.');
     $('#documentsCreateFolder').addEventListener('click',openLetterCreator);
     $('#documentsGoCommunication').addEventListener('click',()=>setWorkspace('communication'));
     $('#dataPageLoadExcel').addEventListener('click',()=>$('#excelInput').click());
@@ -1212,9 +1258,9 @@
   function init(){
     loadSignatureLibrary();initTheme();ensureFloatingUI();initEvents();renderRecent();updateLetterPreview();let saved=null,meta=null;try{saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');meta=JSON.parse(localStorage.getItem(STORAGE_META_KEY)||'null');}catch{}
     if(saved)setRows(saved,meta||{type:'excel',title:'Saved Excel data',detail:'Previously loaded workbook data from this browser.'},false);else setRows(window.REFERENCE_SNAPSHOT,{type:'bundled',title:'Bundled data',detail:'Current V4.6.12 workbook snapshot included with this website.'},false);
-    setWorkspace('reference');
+    setWorkspace(location.hash === '#communication' ? 'communication' : 'reference');
     renderFloatingWindows();
-    setTimeout(()=>$('#searchInput').focus(),120);
+    setTimeout(()=>{if(activeWorkspace==='reference')$('#searchInput').focus();},120);
   }
   init();
   // Sync only public references; browser-local Excel imports have priority.

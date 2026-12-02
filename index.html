@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="vendor/flags.css" />
   <link rel="stylesheet" href="styles.css?v=10" />
   <link rel="stylesheet" href="new-letter-pdf-v1.css?v=20261114-zip-warning" data-new-letter-pdf-v1 />
+  <link rel="stylesheet" href="communication.css?v=20261202" />
   <link rel="stylesheet" href="pdf-combine.css?v=20261106-pdf-combine" />
 </head>
 <body>
@@ -124,73 +125,93 @@
       </section>
       </div>
 
-      <section id="workspaceCommunication" class="workspace-pane workspace-page">
-        <div class="workspace-page-heading">
-          <div><div class="hero-eyebrow">COMMUNICATION</div><h1>Create student messages from the Excel library.</h1><p>Select a channel and topic, enter the case details, review the generated draft, then copy the finished message.</p></div>
-          <div class="comm-channel-switch" role="group" aria-label="Communication channel">
-            <button class="comm-channel active" data-channel="email" type="button">Email <span id="emailTopicCount">55</span></button>
-            <button class="comm-channel" data-channel="chat" type="button">Chat Reply <span id="chatTopicCount">30</span></button>
+      <section id="workspaceCommunication" class="workspace-pane workspace-page" aria-labelledby="commTitle">
+        <header class="workspace-page-heading comm-heading">
+          <h1 id="commTitle">Student messages</h1>
+          <div class="comm-actions">
+            <button class="ghost-btn" id="commManageLibrary" type="button">Manage library</button>
+            <button class="secondary-btn" id="clearStudentCase" type="button">New student</button>
           </div>
+        </header>
+        <div class="comm-pickers comm-card">
+          <div>
+            <div class="comm-field-head"><label for="commTopic">Topic</label><button type="button" class="text-btn" id="commAddTopic">+ Add topic</button></div>
+            <select id="commTopic"></select>
+          </div>
+          <div>
+            <div class="comm-field-head"><label for="commMessage">Message template</label><button type="button" class="text-btn" id="commAddMessage">+ Add message</button></div>
+            <select id="commMessage"></select>
+          </div>
+          <button type="button" class="ghost-btn compact" id="commEditMessage">Edit template</button>
+          <details id="commStaffNote" hidden><summary>Template note</summary><p></p></details>
         </div>
-        <div class="comm-layout">
-          <aside class="comm-topic-panel">
-            <section class="comm-step comm-step-topic">
-              <div class="comm-step-head"><span class="comm-step-number">1</span><div><strong>Select topic</strong><small>Choose the main communication topic.</small></div></div>
-              <div id="commCategoryList" class="comm-category-list"></div>
+        <div id="commEmpty" class="comm-card comm-no-messages hidden"><h2>No messages yet</h2><p>Add a message template to this topic to start a student email.</p></div>
+        <div id="commBuilder" class="comm-compose hidden">
+          <div class="comm-inputs">
+            <section class="comm-card">
+              <h2>Student details</h2>
+              <div id="commCaseFields" class="comm-fields">
+                <label class="field-group"><span>Student name</span><input id="caseStudentName" autocomplete="off" /></label>
+                <label class="field-group"><span>Student number</span><input id="caseStudentNumber" autocomplete="off" /></label>
+                <label class="field-group"><span>Passport number</span><input id="casePassportNo" autocomplete="off" /></label>
+                <label class="field-group"><span>Country</span><input id="caseCountry" list="countryOptions" autocomplete="off" /></label>
+                <label class="field-group"><span>Nationality</span><input id="caseNationality" autocomplete="off" /></label>
+                <label class="field-group"><span>Faculty / Major</span><input id="caseMajor" list="majorOptions" autocomplete="off" /></label>
+                <label class="field-group"><span>Thai Embassy / Consulate</span><input id="caseEmbassy" list="embassyOptions" autocomplete="off" /></label>
+              </div>
+              <div id="commDynamicFields" class="comm-fields"></div>
+              <details id="commExtraDetails"><summary>More student details</summary><div id="commExtraFields" class="comm-fields"></div></details>
+              <datalist id="countryOptions"></datalist><datalist id="majorOptions"></datalist><datalist id="embassyOptions"></datalist>
             </section>
-            <section class="comm-step comm-step-options">
-              <div class="comm-step-head"><span class="comm-step-number">2</span><div><strong>See options</strong><small id="commOptionHint">Select a topic above first.</small></div></div>
-              <div class="comm-topic-search"><input id="commTopicSearch" type="search" placeholder="Search options..." autocomplete="off" /></div>
-              <div id="commTopicList" class="comm-topic-list"></div>
+            <section id="commDocumentsSection" class="comm-card hidden">
+              <div class="comm-field-head"><h2>Supporting documents</h2><button id="clearCommDocuments" class="text-btn" type="button">Clear selection</button></div>
+              <div class="comm-checklist-tools"><input type="search" id="commDocSearch" aria-label="Find a document" placeholder="Find a document…" /><span id="commDocCount" role="status"></span></div>
+              <div id="commDocumentOptions" class="document-option-grid"></div>
+              <p id="commNoDocuments" class="hidden">No matching documents.</p>
             </section>
-          </aside>
-          <section class="comm-builder-panel">
-            <div id="commEmpty" class="comm-empty"><div class="empty-icon">✉</div><strong>Choose a topic</strong><p>Select a topic, then choose one of its options to start building the message.</p></div>
-            <div id="commBuilder" class="hidden">
-              <div class="comm-builder-head">
-                <div><div class="comm-builder-kicker" id="commBuilderChannel">EMAIL</div><h2 id="commSelectedTopic"></h2><p id="commSelectedContext"></p></div>
-                <div id="commTemplateStatus" class="comm-template-status"></div>
-              </div>
-
-              <details class="case-details" open>
-                <summary>Student case information</summary>
-                <div class="case-grid">
-                  <label class="field-group"><span>Student number</span><input id="caseStudentNumber" autocomplete="off" placeholder="3408" /></label>
-                  <label class="field-group"><span>Student name</span><input id="caseStudentName" autocomplete="off" placeholder="Miss ABC" /></label>
-                  <label class="field-group"><span>Passport number</span><input id="casePassportNo" autocomplete="off" /></label>
-                  <label class="field-group"><span>Country</span><input id="caseCountry" list="countryOptions" autocomplete="off" placeholder="Myanmar" /></label>
-                  <label class="field-group"><span>Nationality</span><input id="caseNationality" autocomplete="off" placeholder="Myanmar" /></label>
-                  <label class="field-group"><span>Faculty / Major</span><input id="caseMajor" list="majorOptions" autocomplete="off" placeholder="International Tourism and Hospitality Management" /></label>
-                  <label class="field-group field-wide"><span>Thai Embassy / Consulate</span><input id="caseEmbassy" list="embassyOptions" autocomplete="off" placeholder="Royal Thai Embassy in Yangon" /></label>
-                </div>
-                <datalist id="countryOptions"></datalist><datalist id="majorOptions"></datalist><datalist id="embassyOptions"></datalist>
-              </details>
-
-              <div id="commDynamicFields" class="comm-dynamic-fields"></div>
-              <div id="commDocumentsSection" class="comm-documents-section hidden">
-                <div class="section-mini-heading"><div><strong>Documents</strong><span>Select one or more from the Excel document library.</span></div><button id="clearCommDocuments" class="text-btn" type="button">Clear</button></div>
-                <div id="commDocumentOptions" class="document-option-grid"></div>
-              </div>
-
-              <div class="comm-output-card">
-                <div class="comm-output-toolbar">
-                  <div><strong>Generated message</strong><span id="commMissingStatus">Ready</span><span class="draft-state" id="commDraftState">Generated</span></div>
-                  <div class="comm-output-actions"><button class="ghost-btn compact" id="regenerateCommDraft" type="button">Regenerate</button><button class="ghost-btn compact" id="resetCommDraft" type="button">Reset message</button><button class="ghost-btn compact new-student-btn" id="clearStudentCase" type="button">New student</button><button class="secondary-btn compact" id="copyCommBody" type="button">Copy body</button><button class="primary-btn compact" id="copyCommAll" type="button">Copy all</button></div>
-                </div>
-                <label id="commSubjectWrap" class="output-field"><span>Subject</span><input id="commSubject" /></label>
-                <div class="signature-control-row">
-                  <label class="signature-select-group">
-                    <span>Signature</span>
-                    <select id="commSignatureSelect" aria-label="Select signature"></select>
-                  </label>
-                  <button class="secondary-btn compact" id="manageSignatures" type="button">Manage signatures</button>
-                  <span class="signature-memory-note" id="signatureMemoryNote">Most recently used signature is remembered.</span>
-                </div>
-                <label class="output-field"><span>Message</span><textarea id="commBody" rows="16"></textarea></label>
-              </div>
+          </div>
+          <section class="comm-card comm-preview" aria-labelledby="commDraftTitle">
+            <header class="comm-field-head"><h2 id="commDraftTitle">Email draft</h2><button class="text-btn" id="regenerateCommDraft" type="button">Regenerate</button></header>
+            <p id="commMissingStatus" aria-live="polite"></p>
+            <div class="comm-output-part">
+              <div class="comm-field-head"><label for="commSubject">Subject</label><button class="secondary-btn compact" id="copyCommSubject" type="button">Copy subject</button></div>
+              <input id="commSubject" />
             </div>
+            <div class="comm-output-part">
+              <div class="comm-field-head"><label for="commSignatureSelect">Signature</label><button class="secondary-btn compact" id="copyCommSignature" type="button">Copy signature</button></div>
+              <div class="comm-signature-row"><select id="commSignatureSelect"></select><button class="text-btn" id="manageSignatures" type="button">Manage signatures</button></div>
+            </div>
+            <div class="comm-output-part">
+              <div class="comm-field-head"><label for="commBody">Message</label><button class="primary-btn compact" id="copyCommMessage" type="button">Copy message</button></div>
+              <textarea id="commBody" rows="13"></textarea>
+            </div>
+            <div class="comm-draft-foot"><span id="commDraftState"></span><button class="text-btn" id="resetCommDraft" type="button">Reset draft</button></div>
           </section>
         </div>
+        <dialog id="commLibraryDialog" class="comm-dialog" aria-labelledby="commLibraryTitle">
+          <div class="comm-field-head"><h2 id="commLibraryTitle">Message library</h2><button type="button" class="icon-btn" data-close-dialog aria-label="Close library">×</button></div>
+          <div class="comm-manager-tools"><label><input type="checkbox" id="commShowArchived" /> Show archived</label><button type="button" class="secondary-btn compact" id="commLibraryAddTopic">Add topic</button></div>
+          <div id="commLibraryList"></div>
+          <p class="comm-storage-note">Saved in this browser. Export data includes your topics and message templates.</p>
+        </dialog>
+        <dialog id="commEditor" class="comm-dialog" aria-labelledby="commEditorTitle">
+          <form id="commEditorForm">
+            <div class="comm-field-head"><h2 id="commEditorTitle"></h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close editor">×</button></div>
+            <div class="comm-editor-fields">
+              <label id="commTopicNameField" class="field-group"><span>Topic name</span><input id="commTopicName" /></label>
+              <div id="commMessageFields">
+                <label class="field-group"><span>Topic</span><select id="commEditorTopic"></select></label>
+                <label class="field-group"><span>Message name</span><input id="commTemplateName" /></label>
+                <label class="field-group"><span>Email subject</span><input id="commTemplateSubject" /></label>
+                <label class="field-group"><span>Message text</span><textarea id="commTemplateBody" rows="8"></textarea></label>
+                <details id="commTemplateTools"><summary>Insert a field</summary><div id="commPlaceholders" class="comm-actions"></div></details>
+                <label class="field-group"><span>Staff note (optional)</span><input id="commTemplateNote" /></label>
+              </div>
+              <p id="commEditorError" role="alert"></p>
+            </div>
+            <div class="comm-editor-actions"><button type="button" data-close-dialog class="secondary-btn">Cancel</button><button type="submit" class="primary-btn" id="commEditorSave">Save</button></div>
+          </form>
+        </dialog>
       </section>
 
       <section id="workspaceDocuments" class="workspace-pane workspace-page">
@@ -382,11 +403,10 @@
 
         <section id="signatureEditor" class="signature-editor hidden">
           <div class="section-mini-heading">
-            <div><strong id="signatureEditorTitle">Add signature</strong><span>Create a reusable signature for Email, Chat, or both.</span></div>
+            <div><strong id="signatureEditorTitle">Add signature</strong><span>Enter the text to include at the end of an email.</span></div>
           </div>
           <div class="signature-editor-grid">
             <label class="field-group"><span>Signature name</span><input id="signatureName" autocomplete="off" placeholder="Panachai" /></label>
-            <label class="field-group"><span>Use for</span><select id="signatureType"><option value="email">Email</option><option value="chat">Chat</option><option value="both">Email & Chat</option></select></label>
             <label class="field-group field-wide"><span>Signature content</span><textarea id="signatureContent" rows="6" placeholder="Best regards,&#10;International Center&#10;Bangkok University"></textarea></label>
           </div>
           <div class="modal-actions signature-editor-actions">
@@ -406,6 +426,7 @@
   <script src="data/letter-templates.js?v=20261030-signatory"></script>
   <script src="new-letter-pdf-v1.js?v=20261118-active-reference" data-new-letter-pdf-v1></script>
   <script src="pdf-combine.js?v=20261106-pdf-combine"></script>
-  <script src="app.js?v=20261118-active-reference"></script>
+  <script src="communication.js?v=20261202"></script>
+  <script src="app.js?v=20261202-communication"></script>
 </body>
 </html>

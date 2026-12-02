@@ -143,19 +143,6 @@
     if (saved) { const changed = apply(saved) || normalizeFacultyNames(saved); if (changed) localStorage.setItem(key, JSON.stringify(saved)); }
   } catch (_) {}
 
-  for (const [version, href] of [
-    ['v2','communication-v2.css'],
-    ['v3','communication-v3.css'],
-    ['v4','communication-v4.css']
-  ]) {
-    if (!document.querySelector(`link[data-communication-${version}]`)) {
-      const style = document.createElement('link');
-      style.rel = 'stylesheet';
-      style.href = href;
-      style.setAttribute(`data-communication-${version}`, '');
-      document.head.appendChild(style);
-    }
-  }
   if (!document.querySelector('link[data-data-v2]')) {
     const style = document.createElement('link');
     style.rel = 'stylesheet';
@@ -208,35 +195,21 @@
 
   function loadDataV2() {
     const script = document.createElement('script');
-    script.src = 'data-v2.js';
+    script.src = 'data-v2.js?v=20261202-communication';
     script.async = false;
     document.head.appendChild(script);
   }
 
   function loadCore() {
     const core = document.createElement('script');
-    core.src = 'app-core.js?v=20261118-active-reference';
+    core.src = 'app-core.js?v=20261202-communication';
     core.async = false;
-    core.onload = () => {
-      const enhancement = document.createElement('script');
-      enhancement.src = 'communication-v2.js';
-      enhancement.async = false;
-      enhancement.onload = () => {
-        const v3 = document.createElement('script');
-        v3.src = 'communication-v3.js';
-        v3.async = false;
-        v3.onload = loadDataV2;
-        v3.onerror = loadDataV2;
-        document.head.appendChild(v3);
-      };
-      enhancement.onerror = loadDataV2;
-      document.head.appendChild(enhancement);
-    };
+    core.onload = loadDataV2;
     document.head.appendChild(core);
   }
 
   const review = document.createElement('script');
-  review.src = 'communication-v4.js';
+  review.src = 'communication-v4.js?v=20261202';
   review.async = false;
   review.onload = loadCore;
   review.onerror = loadCore;
