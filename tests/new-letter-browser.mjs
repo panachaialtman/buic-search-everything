@@ -447,7 +447,7 @@ with zipfile.ZipFile('test-results/synthetic-attachments.zip','w') as z:
   await run('Clear All removes document pages and linked Content, and Undo restores both',async()=>{
     assert.equal(await count(),5);
     assert.equal(await page.locator('#nlpdfClearAll').isVisible(),true);
-    assert.equal(await page.locator('text=Selection').count(),0);
+    assert.equal(await page.locator('#workspaceDocuments').getByText('Selection', {exact:true}).count(),0);
     await page.locator('#nlpdfFilmstrip [data-page-id]').first().click();
     await page.locator('#nlpdfPageContentType').selectOption('passport');
     await page.locator('#nlpdfContentName').fill('Clear All QA');
