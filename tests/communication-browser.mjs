@@ -62,9 +62,9 @@ try {
   assert.equal(await page.locator('#casePassportNo').isVisible(), false);
   await page.locator('#workspaceCommunication').getByLabel('Student name', {exact:true}).fill('Sample Student');
   await page.locator('#workspaceCommunication').getByLabel('Find a document').fill('passport bio');
-  await page.getByRole('checkbox', {name:/Passport Bio Page/}).check();
+  await page.getByRole('checkbox', {name:/^Passport Bio Page\b/}).check();
   await page.locator('#workspaceCommunication').getByLabel('Find a document').fill('entry stamp');
-  await page.getByRole('checkbox', {name:/Latest Entry Stamp/}).check();
+  await page.getByRole('checkbox', {name:/^Latest Entry Stamp\b/}).check();
   const body = page.locator('#commBody'), subject = page.locator('#commSubject');
   assert.match(await body.inputValue(), /Dear Sample Student,[\s\S]*• Passport Bio Page\n• Latest Entry Stamp/);
   const signature = 'Best regards,\nInternational Center\nBangkok University';
