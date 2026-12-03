@@ -4,6 +4,10 @@ on:
     paths:
       - 'new-letter-pdf-v1.js'
       - 'new-letter-pdf-v1.css'
+      - 'new-letter-scan.js'
+      - 'new-letter-scan.css'
+      - 'tests/new-letter-scan.test.cjs'
+      - 'tests/new-letter-scan-browser.mjs'
       - 'index.html'
       - 'app.js'
       - 'app-core.js'
@@ -50,6 +54,8 @@ jobs:
           node-version: '22'
       - name: Audit footer telephone formats across every DOCX template
         run: python3 tests/audit-letter-phone.py
+      - name: Verify scan geometry and fold continuity
+        run: node --test tests/new-letter-scan.test.cjs
       - name: Exercise draft operation barrier against the complete production module
         run: node tests/workspace-operation-barrier.test.cjs
       - name: Verify active Hub reference catalogs and saved draft filtering
@@ -77,6 +83,8 @@ jobs:
         run: node tests/new-letter-zip-browser.mjs
       - name: Verify Hub deletions in the New Letter nationality picker
         run: node tests/new-letter-reference-browser.mjs
+      - name: Exercise scan cropping, saved drafts and PDF export
+        run: node tests/new-letter-scan-browser.mjs
       - name: Exercise New Letter in Chromium
         run: node tests/new-letter-browser.mjs
       - name: Upload browser screenshots and logs

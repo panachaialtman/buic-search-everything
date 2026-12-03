@@ -1,0 +1,75 @@
+.nlpdf-scan-dialog {
+  box-sizing: border-box; width: min(1320px, calc(100vw - 28px)); height: min(860px, calc(100dvh - 28px));
+  max-height: calc(100dvh - 28px); margin: auto; padding: 0; overflow: hidden;
+  color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px;
+  font: inherit; box-shadow: 0 24px 80px #0c1a3544;
+}
+.nlpdf-scan-dialog[open] { display: flex; flex-direction: column; }
+.nlpdf-scan-dialog::backdrop { background: #0c1829aa; }
+.nlpdf-scan-dialog [hidden] { display: none !important; }
+.nlpdf-scan-dialog button, .nlpdf-scan-dialog select { font: inherit; font-size: 14px; }
+.nlpdf-scan-dialog button {
+  padding: 9px 13px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface);
+  color: var(--text); cursor: pointer; line-height: 1.35;
+}
+.nlpdf-scan-dialog button:disabled { cursor: default; opacity: .5; }
+.nlpdf-scan-dialog :focus-visible { outline: 3px solid #4389ff; outline-offset: 3px; }
+.nlpdf-scan-head, .nlpdf-scan-tools, .nlpdf-scan-foot { display: flex; align-items: center; gap: 12px; padding: 14px 20px; flex: none; }
+.nlpdf-scan-head { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.nlpdf-scan-head h2 { margin: 0; font-size: 22px; }
+.nlpdf-scan-head button { padding: 0; width: 36px; height: 36px; font-size: 24px; }
+.nlpdf-scan-tools { flex-wrap: wrap; padding-bottom: 0; }
+.nlpdf-scan-tools [role=group], .nlpdf-scan-tabs { display: flex; gap: 6px; }
+.nlpdf-scan-tools button[aria-pressed=true], .nlpdf-scan-tabs button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.nlpdf-scan-tools label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.nlpdf-scan-tools select { padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+#nlpdfScanReset { margin-left: auto; }
+.nlpdf-scan-instruction { font-size: 14px; line-height: 1.4; color: var(--muted); margin: 10px 20px 14px; }
+.nlpdf-scan-tabs { display: none; }
+.nlpdf-scan-body { flex: 1; display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); min-height: 160px; border-block: 1px solid var(--line); }
+.nlpdf-scan-input, .nlpdf-scan-output { min-width: 0; min-height: 0; }
+.nlpdf-scan-stage { height: 100%; min-height: 150px; position: relative; display: grid; place-items: center; background: #18212d; overflow: hidden; }
+.nlpdf-scan-photo { position: relative; flex: none; }
+.nlpdf-scan-photo > canvas { display: block; width: 100%; height: 100%; }
+.nlpdf-scan-photo svg, #nlpdfScanPoints { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nlpdf-scan-photo svg { pointer-events: none; overflow: visible; }
+.nlpdf-scan-shade { fill: #08112288; }
+.nlpdf-scan-outline, .nlpdf-scan-fold-line { fill: none; stroke: #5ea5ff; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.nlpdf-scan-fold-line { stroke-dasharray: 6 4; }
+.nlpdf-scan-dialog .nlpdf-scan-point {
+  position: absolute; z-index: 2; padding: 0; width: 30px; height: 30px; transform: translate(-50%,-50%);
+  border: 3px solid #fff; border-radius: 50%; background: #2674db; box-shadow: 0 1px 6px #05101dcc;
+  cursor: grab; touch-action: none;
+}
+.nlpdf-scan-dialog .nlpdf-scan-point.fold { border-radius: 6px; background: #9d57e5; }
+.nlpdf-scan-point:active { cursor: grabbing; }
+.nlpdf-scan-invalid .nlpdf-scan-outline { stroke: #ff8d91; }
+.nlpdf-scan-loupe { position: absolute; z-index: 3; right: 10px; width: 160px; border: 2px solid #4389ff; border-radius: 9px; overflow: hidden; background: #fff; box-shadow: 0 6px 20px #0006; pointer-events: none; }
+.nlpdf-scan-loupe canvas { display: block; width: 100%; height: auto; }
+.nlpdf-scan-loupe span { display: block; padding: 6px; color: #14213d; background: #fff; font-size: 12px; text-align: center; }
+.nlpdf-scan-output { display: flex; flex-direction: column; background: var(--surface-2); border-left: 1px solid var(--line); padding: 14px; gap: 12px; }
+.nlpdf-scan-output h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.nlpdf-scan-output > div { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#nlpdfScanPreview { display: block; max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 4px 18px #0b162522; }
+.nlpdf-scan-foot { justify-content: space-between; flex-wrap: wrap; min-height: 66px; }
+.nlpdf-scan-foot p { margin: 0; font-size: 14px; color: var(--muted); }
+.nlpdf-scan-foot > div { display: flex; gap: 8px; margin-left: auto; }
+.nlpdf-scan-dialog .nlpdf-scan-apply { background: #275caa; border-color: #275caa; color: white; font-weight: 700; }
+#nlpdfToolRail [data-tool=scan] { height: 56px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+#nlpdfToolRail [data-tool=scan] span { font-size: 11px; line-height: 1; font-weight: 700; }
+@media(max-width: 700px) {
+  .nlpdf-scan-dialog { width: calc(100vw - 12px); height: calc(100dvh - 12px); max-height: calc(100dvh - 12px); border-radius: 12px; }
+  .nlpdf-scan-head, .nlpdf-scan-tools, .nlpdf-scan-foot { padding: 10px 12px; gap: 8px; }
+  .nlpdf-scan-tools { padding-bottom: 0; }
+  .nlpdf-scan-instruction { margin: 10px 12px; font-size: 13px; }
+  .nlpdf-scan-tabs { display: flex; padding: 0 12px 10px; }
+  .nlpdf-scan-tabs button { flex: 1; }
+  .nlpdf-scan-body { display: flex; }
+  .nlpdf-scan-input, .nlpdf-scan-output { width: 100%; height: 100%; }
+  .nlpdf-scan-body[data-view=adjust] .nlpdf-scan-output, .nlpdf-scan-body[data-view=preview] .nlpdf-scan-input { display: none; }
+  .nlpdf-scan-output { border-left: 0; }
+  .nlpdf-scan-dialog .nlpdf-scan-point { width: 34px; height: 34px; }
+  .nlpdf-scan-loupe { width: 118px; }
+  #nlpdfScanReset { margin-left: 0; }
+  .nlpdf-scan-foot p { font-size: 13px; }
+}

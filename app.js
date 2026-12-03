@@ -187,7 +187,7 @@
   }
   if (!document.querySelector('script[data-new-letter-pdf-v1]')) {
     const pdfTools = document.createElement('script');
-    pdfTools.src = 'new-letter-pdf-v1.js';
+    pdfTools.src = 'new-letter-pdf-v1.js?v=20261203-scan';
     pdfTools.async = false;
     pdfTools.setAttribute('data-new-letter-pdf-v1', '');
     document.head.appendChild(pdfTools);

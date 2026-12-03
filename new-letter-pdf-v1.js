@@ -38,6 +38,8 @@ let reviewDraftCandidateInstalling=false;
 // Nested imports reuse their caller's lease instead of deadlocking the drain.
 const reviewWorkspaceOperations=new Set();
 let reviewWorkspaceReplacement=null;
+let scanEditor=null;
+const scannedRasterCache=new WeakMap();
 function reviewOwnsReplacement(lease){
  return Boolean(lease&&reviewWorkspaceReplacement===lease&&!lease.released);
 }
@@ -265,6 +267,7 @@ function reviewValidateDraft(row){
      throw new Error('Draft page refers to a missing source or duplicate page');
    if(!Number.isSafeInteger(page.sourcePage)||page.sourcePage<1||
       !['pdf','image'].includes(page.kind))throw new Error('Draft page metadata is invalid');
+   if(page.scan&&!window.BUICDocumentScan?.valid(page.scan))throw new Error('Draft scan crop has invalid points');
    pageIds.add(page.id);
  }
  if(row.activeId&&!pageIds.has(row.activeId))throw new Error('Draft selected page is missing');
@@ -284,7 +287,7 @@ function reviewValidateDraft(row){
 const REVIEW_DRAFT_EDIT_SURFACES=Object.freeze([
  'newLetterPdfWorkspace','nlpdfLetterEditor','nlpdfExportModal',
  'nlpdfLetterTypeModal','nlpdfPackageManager','nlpdfSchoolManager',
- 'nlpdfReferencePicker'
+ 'nlpdfReferencePicker','nlpdfScanDialog'
 ]);
 function reviewLockCandidateSurfaces(){
  const original=[];
@@ -664,6 +667,7 @@ function workspaceMarkup(){
     '<main class="nlpdf-editor">'+
       '<nav class="nlpdf-toolrail" id="nlpdfToolRail" aria-label="Document editing tools">'+
           '<button type="button" data-tool="crop" title="Crop page" aria-label="Crop page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v13a2 2 0 0 0 2 2h13M18 21V8a2 2 0 0 0-2-2H3"/></svg></button>'+
+          '<button type="button" data-tool="scan" title="Scan crop" aria-label="Scan crop" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7z"/></svg><span>Scan</span></button>'+
           '<button type="button" data-tool="space" title="Automatic Make Space" aria-label="Automatic Make Space"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v9H5zM5 21h14M9 16l3 3 3-3M12 13v6"/></svg></button>'+
           '<button id="nlpdfRotateRight" type="button" data-tool="rotate" title="Rotate clockwise 90°" aria-label="Rotate clockwise 90°" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 6.2M3 4v7h7"/></svg></button>'+
         '</nav><div class="nlpdf-tool-flyout hidden" id="nlpdfToolFlyout"><div class="nlpdf-tool-flyout-head"><strong id="nlpdfToolFlyoutTitle">Tools</strong><button type="button" id="nlpdfToolFlyoutClose" aria-label="Close tools">×</button></div><div id="nlpdfToolFlyoutContent"></div></div>'+ 
@@ -866,7 +870,7 @@ function referencePickerMarkup(){
 /* Unified editor history: snapshots contain edits/settings but not PDF binary buffers. */
 function snapshot(){
   return {
-    pages:state.pages.map(p=>({...p,crop:{...p.crop},transform:{...p.transform}})),
+    pages:state.pages.map(p=>({...p,crop:{...p.crop},transform:{...p.transform},scan:p.scan?structuredClone(p.scan):undefined})),
     selected:[...state.selected],activeId:state.activeId,anchorIndex:state.anchorIndex,
     sig:{...state.sig},signaturePageId:state.signaturePageId,
     safeArea:state.safeArea,
@@ -911,7 +915,7 @@ async function restoreSnapshot(next,reviewParentOperation=null){
   return reviewRunWorkspaceOperation(async reviewOperation=>{
   const hist=state.history;hist.restoring=true;updateHistoryButtons();
   const before={...state.assets};
-  state.pages=next.pages.map(p=>({...p,crop:{...p.crop},transform:{...p.transform}}));
+  state.pages=next.pages.map(p=>({...p,crop:{...p.crop},transform:{...p.transform},scan:p.scan?structuredClone(p.scan):undefined}));
   state.selected=new Set(next.selected);state.activeId=next.activeId;
   state.anchorIndex=next.anchorIndex;state.sig={...next.sig};
   state.signaturePageId=next.signaturePageId;state.safeArea=next.safeArea;
@@ -1096,8 +1100,18 @@ function rotateRaster(src,rotation){
   ctx.drawImage(src,0,0);ctx.restore();
   return out;
 }
+function scannedRaster(source,scan){
+  const key=JSON.stringify(scan),cached=scannedRasterCache.get(source);
+  if(cached?.key===key)return cached.canvas;
+  if(!window.BUICDocumentScan)throw new Error('Reload the page to load scan tools.');
+  const canvas=window.BUICDocumentScan.raster(rotateRaster(source,scan.rotation),scan);
+  scannedRasterCache.set(source,{key,canvas});
+  return canvas;
+}
 function cropRotateRaster(src,p){
-  const rotated=rotateRaster(src,p.rotation||0),c=p.crop||defaultCrop();
+  const scanned=p.scan?scannedRaster(src,p.scan):src;
+  const rotation=p.scan?((p.rotation||0)-p.scan.rotation+360)%360:(p.rotation||0);
+  const rotated=rotateRaster(scanned,rotation),c=p.crop||defaultCrop();
   const l=clamp(c.left||0,0,95)/100,r=clamp(c.right||0,0,95)/100;
   const t=clamp(c.top||0,0,95)/100,b=clamp(c.bottom||0,0,95)/100;
   const sx=Math.floor(rotated.width*l),sy=Math.floor(rotated.height*t);
@@ -1221,6 +1235,12 @@ function updateControls(){
   const sel=selectedPages(),p=activePage(),i=p?state.pages.findIndex(x=>x.id===p.id):-1;
   ['nlpdfRotateRight','nlpdfDuplicate','nlpdfDelete'].forEach(id=>$('#'+id).disabled=!sel.length||state.busy);
   const cropTool=$('[data-tool="crop"]', $('#nlpdfToolRail'));if(cropTool)cropTool.disabled=!p||state.busy;
+  const scanTool=$('[data-tool="scan"]', $('#nlpdfToolRail'));
+  if(scanTool){
+    scanTool.disabled=!p||state.busy;
+    scanTool.classList.toggle('active',Boolean(p?.scan));
+    scanTool.title=p?.scan?'Edit scan crop':'Scan crop';
+  }
   $('#nlpdfCreate').disabled=state.busy;
   $('#nlpdfClearAll').disabled=!state.pages.length||state.busy;
   $('#nlpdfSelectionLabel').textContent=sel.length?sel.length+' selected · active page '+(i+1):'No page selected';$('#nlpdfPageCount').textContent=state.pages.length;$('#nlpdfFileCount').textContent=new Set(state.pages.map(p=>p.sourceKey)).size;
@@ -1266,7 +1286,7 @@ function rotateSelected(d){if(reviewDraftCandidateInstalling)return;
   for(const p of state.pages)if(state.selected.has(p.id)){p.crop=rotateCropWithPage(p.crop,d);p.rotation=((p.rotation||0)+d+360)%360;}
   renderAll();recordEdit();
 }
-function duplicateSelected(){if(reviewDraftCandidateInstalling)return;const ids=[...state.selected],newIds=[];for(const id of ids){const i=state.pages.findIndex(p=>p.id===id);if(i<0)continue;const p=state.pages[i],cp={...p,id:uid(),crop:{...p.crop},transform:{...p.transform}};state.pages.splice(i+1,0,cp);newIds.push(cp.id);}if(newIds.length){state.selected=new Set(newIds);state.activeId=newIds[newIds.length-1];state.anchorIndex=state.pages.findIndex(p=>p.id===state.activeId);}renderAll();recordEdit();state.duplicateDismissed.clear();scanDuplicates().catch(console.error);}
+function duplicateSelected(){if(reviewDraftCandidateInstalling)return;const ids=[...state.selected],newIds=[];for(const id of ids){const i=state.pages.findIndex(p=>p.id===id);if(i<0)continue;const p=state.pages[i],cp={...p,id:uid(),crop:{...p.crop},transform:{...p.transform},scan:p.scan?structuredClone(p.scan):undefined};state.pages.splice(i+1,0,cp);newIds.push(cp.id);}if(newIds.length){state.selected=new Set(newIds);state.activeId=newIds[newIds.length-1];state.anchorIndex=state.pages.findIndex(p=>p.id===state.activeId);}renderAll();recordEdit();state.duplicateDismissed.clear();scanDuplicates().catch(console.error);}
 function moveActive(d){if(reviewDraftCandidateInstalling)return;const p=activePage();if(!p)return;const i=state.pages.indexOf(p),j=i+d;if(j<0||j>=state.pages.length)return;[state.pages[i],state.pages[j]]=[state.pages[j],state.pages[i]];state.anchorIndex=j;renderAll();recordEdit();}
 function reorder(a,b){if(reviewDraftCandidateInstalling)return;
   if(!a||!b||a===b)return;
@@ -1296,6 +1316,52 @@ function applySpace(clear=false){if(reviewDraftCandidateInstalling)return;
   const pages=scope==='all'?state.pages:(activePage()?[activePage()]:[]);
   for(const p of pages){p.makeSpace=!clear;p.spaceMM=0;}
   renderAll();recordEdit();toast((clear?'Cleared':'Applied')+' signature clearance on '+pages.length+' page(s).');
+}
+async function openScanCrop(){
+  if(reviewDraftCandidateInstalling||state.busy)return;
+  return reviewRunWorkspaceOperation(async()=>{
+    const page=activePage();
+    if(!page)return;
+    if(!window.BUICDocumentScan){toast('Reload the page to load scan tools.');return;}
+    state.busy=true;updateControls();
+    try{
+      if(state.cropMode)cancelCrop();
+      state.closeToolFlyout?.();
+      const source=await sourceRaster(page);
+      if(activePage()!==page||!state.pages.includes(page))return;
+      if(!scanEditor)scanEditor=window.BUICDocumentScan.mount({
+        apply:applyScanCrop,remove:removeScanCrop
+      });
+      scanEditor.open(rotateRaster(source,page.rotation||0),{
+        page,scan:page.scan,rotation:page.rotation||0
+      });
+    }catch(error){console.error(error);toast(error.message||'Could not open this photo.');}
+    finally{state.busy=false;updateControls();}
+  });
+}
+async function applyScanCrop(scan,{page}){
+  let applied=false;
+  await reviewRunWorkspaceOperation(async()=>{
+    if(reviewDraftCandidateInstalling||activePage()!==page||!state.pages.includes(page))return;
+    if(!window.BUICDocumentScan.valid(scan))throw new Error('Adjust the scan points before applying.');
+    const source=await sourceRaster(page);
+    scannedRaster(source,scan); // Validate and prepare the full-size result before committing.
+    page.scan=structuredClone(scan);page.crop=defaultCrop();
+    state.cropMode=false;state.cropDraft=null;state.cropBounds=null;
+    recordEdit();await renderAll();applied=true;
+    toast('Scan applied. Use Undo to restore the previous page.');
+  });
+  return applied;
+}
+async function removeScanCrop({page}){
+  let applied=false;
+  await reviewRunWorkspaceOperation(async()=>{
+    if(reviewDraftCandidateInstalling||activePage()!==page||!state.pages.includes(page))return;
+    delete page.scan;page.crop=defaultCrop();
+    recordEdit();await renderAll();applied=true;
+    toast('Original photo restored.');
+  });
+  return applied;
 }
 function startCrop(){if(reviewDraftCandidateInstalling)return;
   const p=activePage();if(!p)return;state.cropMode=true;state.cropDraft={...p.crop};renderActive();
@@ -1592,7 +1658,7 @@ async function addDocPage(out,p){
     // pdf-lib embedPage copies page content streams but not page annotations/widgets.
     // Rasterize annotated PDFs so added text, form values, highlights and other
     // visible overlays are flattened into the exported page instead of disappearing.
-    if(await pdfPageHasAnnotations(p))return addRasterizedDocPage(out,p);
+    if(p.scan||await pdfPageHasAnnotations(p))return addRasterizedDocPage(out,p);
     try{
       const src=await sourcePdfDoc(p.sourceKey),sp=src.getPage(p.sourcePage-1),sz=sp.getSize(),c=p.crop;
       const sourceRot=pdfSourceVisualRotation(sp);
@@ -3254,6 +3320,7 @@ function setupToolRail(){
   }
   function open(key){
     if(key==='rotate')return;
+    if(key==='scan'){close();void openScanCrop();return;}
     if(key==='crop'){
       if(!activePage()||state.busy)return;
       close();
@@ -3500,7 +3567,7 @@ async function build(){
   document.addEventListener('keydown',e=>{
     const visible=$('#workspaceDocuments');
     if(!visible||visible.classList.contains('hidden')||getComputedStyle(visible).display==='none')return;
-    if($('#nlpdfImportReport')?.open)return;
+    if($('#nlpdfImportReport')?.open||$('#nlpdfScanDialog')?.open)return;
     if(reviewBlockCandidateShortcut(e))return;
     if(e.target.closest?.('.nlpdf-location-field'))return;
     if($('#nlpdfExportModal').classList.contains('open'))return;
