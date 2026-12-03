@@ -287,7 +287,7 @@
     const stop=()=>{drag=null;loupe.hidden=true;};
     points.addEventListener('pointerup',stop);points.addEventListener('pointercancel',stop);
     for(const button of dialog.querySelectorAll('[data-scan-mode]'))button.onclick=()=>{
-      if(saving)return;
+      if(saving||Number(button.dataset.scanMode)===scan.mode)return;
       scan.mode=Number(button.dataset.scanMode);
       reset();renderControls();
     };

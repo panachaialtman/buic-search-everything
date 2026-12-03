@@ -149,6 +149,8 @@ try {
   await page.setViewportSize({width:1440,height:950});
   await page.locator('#nlpdfFileInput').setInputFiles({name:'source.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdfBuffer)});
   await page.waitForFunction(()=>window.__scanTest.state.pages.length===2);
+  await page.waitForFunction(()=>document.querySelectorAll('#nlpdfFilmstrip [data-page-id]').length===2);
+  await page.locator('#nlpdfFilmstrip [data-page-id]').last().click();
   await tool().click();await ready();await page.locator('#nlpdfScanApply').click();await dialog().waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>window.__scanTest.state.pages[1].scan.mode),4);
   assert.equal(await page.evaluate(async()=>{
